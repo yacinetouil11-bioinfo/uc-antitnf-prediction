@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+data/
+report/*_files/
+report/.jupyter_cache/
+.quarto/
+.ipynb_checkpoints/

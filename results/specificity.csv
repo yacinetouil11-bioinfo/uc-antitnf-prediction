@@ -1,0 +1,11 @@
+measure,value
+auc_difference_golimumab_minus_placebo,0.12440582293523472
+auc_difference_low,-0.1396455362448008
+auc_difference_high,0.39017457045949683
+mayo_auc,0.6070601851851851
+mayo_score_spearman,-0.32720854695009804
+added_to_mayo_pvalue,0.0832562371620608
+random_signatures_at_least_as_good_PROgECT,0.629
+random_signatures_median_auc_PROgECT,0.6757369614512472
+random_signatures_at_least_as_good_PURSUIT,0.018
+random_signatures_median_auc_PURSUIT,0.5949074074074074

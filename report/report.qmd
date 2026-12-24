@@ -1,0 +1,82 @@
+---
+title: "Predicting response to anti-TNF therapy in ulcerative colitis"
+subtitle: "Colon biopsies taken before treatment, 257 patients from five studies"
+format:
+  html:
+    embed-resources: true
+    theme: cosmo
+    css: report.css
+execute: {echo: false, warning: false}
+jupyter: python3
+---
+
+```{python}
+from pathlib import Path
+import pandas as pd
+
+results = Path("../results")
+training = pd.read_csv(results / "training_performance.csv").set_index(["estimate", "cohort"])["auc"]
+validation = pd.read_csv(results / "validation.csv", index_col="cohort")
+extra = pd.read_csv(results / "specificity.csv", index_col="measure")["value"]
+markers = pd.read_csv(results / "markers.csv", index_col="gene")
+thirds = pd.read_csv(results / "thirds.csv", index_col="third")
+
+
+def auc(cohort):
+    row = validation.loc[cohort]
+    return f"{row['auc']:.2f} (95% interval {row['low']:.2f} to {row['high']:.2f})"
+```
+
+## Summary
+
+A 50-gene signature trained on two infliximab cohorts looks accurate in those cohorts, but predicts healing only weakly in new patients. It is not accurate enough to guide treatment.
+
+- **Training cohorts, cross-validated:** AUC `{python} f"{training['cross-validated', 'Leuven']:.2f}"` and `{python} f"{training['cross-validated', 'ACT-1']:.2f}"`.
+- **New patients on golimumab:** AUC `{python} auc("PROgECT")` in PROgECT, the main test, and `{python} auc("PURSUIT")` in PURSUIT.
+- **New patients on vedolizumab**, which does not act on TNF: AUC `{python} auc("GEMINI")`. The signature is therefore unlikely to be specific to anti-TNF drugs.
+
+An AUC of 0.5 is chance and 1.0 is perfect prediction.
+
+## 1. Finding the same patients under different names
+
+Several public datasets describe the same patients. Comparing the arrays directly shows that all 24 biopsies of GSE14580 are also in GSE16879, and that all 23 arrays of GSE12251 are also in GSE23597. Treating them as separate studies would mean testing the signature on the patients used to build it.
+
+![Left: number of biopsies in one series that are also in the other. Right: the strongest signature genes.](../figures/03_duplicates_and_signature.png)
+
+All 50 genes are lower in responders. Many of them, such as *IL1B*, *IL6*, *TREM1* and *CXCL8*, are markers of inflammation, and *IL13RA2*, *IL11*, *STC1* and *PTGS2* are known from earlier studies of the same cohorts.
+
+## 2. Performance in new patients
+
+![AUC of the signature in each cohort. Grey: training. Blue: anti-TNF drug. Orange: other treatments.](../figures/01_performance.png)
+
+The drop from the training cohorts to new patients is large, even though gene selection was repeated inside every cross-validation fold. With 46 training patients, cross-validation still gives an optimistic picture.
+
+The placebo arms are too small to give a clear answer. In PURSUIT the AUC is `{python} f"{extra['auc_difference_golimumab_minus_placebo']:.2f}"` higher with golimumab than with placebo, with an interval from `{python} f"{extra['auc_difference_low']:.2f}"` to `{python} f"{extra['auc_difference_high']:.2f}"`.
+
+## 3. Is the signature better than other genes?
+
+![Left and middle: AUC of 1,000 random sets of 50 genes. Right: healing in patients with a low, middle and high score.](../figures/02_random_sets_and_healing.png)
+
+In PROgECT, `{python} f"{extra['random_signatures_at_least_as_good_PROgECT']:.0%}"` of random gene sets do as well as the signature. In PURSUIT only `{python} f"{extra['random_signatures_at_least_as_good_PURSUIT']:.0%}"` do. A large part of the transcriptome follows the same inflammation signal, so many gene sets carry similar information. The single gene *IL13RA2* reaches an AUC of `{python} f"{markers.loc['IL13RA2', 'PROgECT']:.2f}"` and `{python} f"{markers.loc['IL13RA2', 'PURSUIT']:.2f}"`, close to all 50 genes together.
+
+In PURSUIT the clinical Mayo score alone has an AUC of `{python} f"{extra['mayo_auc']:.2f}"`. Adding the signature gives no clear improvement (p = `{python} f"{extra['added_to_mayo_pvalue']:.2f}"`).
+
+A low score may be more useful than a high one: `{python} str(thirds.loc['low', 'sum'])` of `{python} str(thirds.loc['low', 'size'])` patients in the lowest third of PROgECT healed, against `{python} str(thirds.loc[['middle', 'high'], 'sum'].sum())` of `{python} str(thirds.loc[['middle', 'high'], 'size'].sum())` in the others. This comparison was not planned, so it needs to be tested in another cohort.
+
+## Limits of this analysis
+
+- Outcomes differ. The training cohorts and PROgECT use healing, while PURSUIT uses clinical response.
+- Shared patients were checked only between series measured on the same array. The infliximab patients in GSE73661 come from the same centre as the training cohort and were left out.
+- Genes are standardised within each cohort, so the score cannot be used as it is for a single new patient.
+- Only one simple model was tested.
+
+## Suggested next steps
+
+1. Test the low-score group in another anti-TNF cohort, with the cut-off fixed in advance.
+2. Compare the signature with endoscopic and histological severity, to see whether it adds anything to them.
+
+## Methods
+
+Only biopsies taken before treatment were used. Each sample was converted to rank-based normal scores and each gene was standardised within its cohort. Effects in the two training cohorts (Hedges' g) were combined by inverse variance, and the score is the signed mean of the 50 strongest genes. The number of genes and the main test cohort were fixed before the test cohorts were scored. Intervals are from 2,000 bootstrap samples. Package versions are in `requirements.txt`.
+
+Data: GSE16879, GSE12251, GSE23597, GSE212849, GSE92415 and GSE73661. References are in the README.
